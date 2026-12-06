@@ -3,6 +3,8 @@ package com.belal.superai
 import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -19,7 +21,7 @@ import android.speech.tts.TextToSpeech
 import android.util.Base64
 import android.view.Gravity
 import android.view.View
-import android.view.WindowInsets
+import android.view.WindowManager
 import android.widget.*
 import org.json.JSONArray
 import org.json.JSONObject
@@ -48,6 +50,7 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         window.statusBarColor = Color.parseColor("#0B0D14")
         window.navigationBarColor = Color.parseColor("#0B0D14")
+        window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE or WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
 
         try {
             tts = TextToSpeech(this) { status ->
@@ -59,7 +62,8 @@ class MainActivity : Activity() {
         } catch (_: Exception) {}
 
         buildUI()
-        loadHistory()
+        try { loadHistory() } catch (_: Exception) { prefs.edit().remove("history").apply() }
+        inputEdit.requestFocus()
     }
 
     private fun roundedBg(colorHex: String, radius: Float, strokeHex: String? = null): GradientDrawable {
@@ -75,8 +79,7 @@ class MainActivity : Activity() {
             setBackgroundColor(Color.parseColor("#0B0D14"))
             setPadding(32, 48, 32, 32)
             setOnApplyWindowInsetsListener { v, insets ->
-                val sys = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.ime())
-                v.setPadding(32, sys.top + 24, 32, sys.bottom + 24)
+                v.setPadding(32, insets.systemWindowInsetTop + 20, 32, insets.systemWindowInsetBottom + 20)
                 insets
             }
         }
@@ -89,7 +92,7 @@ class MainActivity : Activity() {
 
         val title = TextView(this).apply {
             text = "✨ MySuperAI"
-            textSize = 22f
+            textSize = 21f
             setTypeface(null, Typeface.BOLD)
             setTextColor(Color.parseColor("#7AA2F7"))
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
@@ -99,7 +102,7 @@ class MainActivity : Activity() {
         val btnClear = makePillBtn("🗑️ مسح") {
             prefs.edit().remove("history").apply()
             chatContainer.removeAllViews()
-            addBubble("تم مسح سجل المحادثة.", false)
+            addBubble("تم مسح سجل المحادثة وبدء جلسة جديدة.", false)
         }
 
         topRow.addView(title)
@@ -115,7 +118,7 @@ class MainActivity : Activity() {
         }
 
         modelSpinner = Spinner(this).apply {
-            val models = arrayOf("Gemini 3.5 Flash Lite", "Groq Llama 3.3", "توليد صورة (AI)")
+            val models = arrayOf("Gemini 3.5 Flash Lite", "Groq Llama", "توليد صورة (AI)")
             adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, models)
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
@@ -134,7 +137,7 @@ class MainActivity : Activity() {
 
         scrollView = ScrollView(this).apply {
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f).apply {
-                setMargins(0, 20, 0, 20)
+                setMargins(0, 18, 0, 18)
             }
         }
         chatContainer = LinearLayout(this).apply {
@@ -148,7 +151,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             background = roundedBg("#161926", 50f, "#292E42")
-            setPadding(16, 10, 16, 10)
+            setPadding(12, 8, 12, 8)
         }
 
         val btnImg = makeCircleBtn("🖼️") {
@@ -170,13 +173,23 @@ class MainActivity : Activity() {
             }
         }
 
+        val btnPaste = makeCircleBtn("📥") {
+            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            val clipText = cm.primaryClip?.getItemAt(0)?.text?.toString() ?: ""
+            if (clipText.isNotEmpty()) {
+                inputEdit.append(clipText)
+                inputEdit.requestFocus()
+            }
+        }
+
         inputEdit = EditText(this).apply {
             hint = "اكتب رسالتك هنا..."
             setHintTextColor(Color.parseColor("#565F89"))
             setTextColor(Color.WHITE)
             background = null
             maxLines = 4
-            setPadding(20, 16, 20, 16)
+            isFocusableInTouchMode = true
+            setPadding(14, 14, 14, 14)
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
 
@@ -186,12 +199,13 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
             background = roundedBg("#3D59A1", 45f)
-            layoutParams = LinearLayout.LayoutParams(96, 96)
+            layoutParams = LinearLayout.LayoutParams(92, 92)
             setOnClickListener { sendMessage() }
         }
 
         bottomBar.addView(btnImg)
         bottomBar.addView(btnMic)
+        bottomBar.addView(btnPaste)
         bottomBar.addView(inputEdit)
         bottomBar.addView(btnSend)
         root.addView(bottomBar)
@@ -204,7 +218,7 @@ class MainActivity : Activity() {
             textSize = 13f
             setTextColor(Color.parseColor("#C0CAF5"))
             background = roundedBg("#1F2335", 30f, "#292E42")
-            setPadding(24, 14, 24, 14)
+            setPadding(22, 12, 22, 12)
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
@@ -216,10 +230,10 @@ class MainActivity : Activity() {
     private fun makeCircleBtn(label: String, onClick: () -> Unit): TextView {
         return TextView(this).apply {
             text = label
-            textSize = 18f
+            textSize = 17f
             gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
-            layoutParams = LinearLayout.LayoutParams(88, 88)
+            layoutParams = LinearLayout.LayoutParams(76, 76)
             setOnClickListener { onClick() }
         }
     }
@@ -257,10 +271,12 @@ class MainActivity : Activity() {
     private fun sendMessage() {
         val prompt = inputEdit.text.toString().trim()
         if (prompt.isEmpty() && selectedImageBase64 == null) return
-        val displayMsg = if (selectedImageBase64 != null) "🖼️ [صورة مرفقة]\n$prompt" else prompt
+        val displayMsg = if (selectedImageBase64 != null) "🖼️ [صورة مرفقة]
+$prompt" else prompt
         addBubble(displayMsg, true)
         saveMessage(displayMsg, true)
         inputEdit.setText("")
+        inputEdit.requestFocus()
 
         val imgData = selectedImageBase64
         selectedImageBase64 = null
@@ -292,12 +308,21 @@ class MainActivity : Activity() {
         if (key.isEmpty()) {
             runOnUiThread {
                 statusText.text = "⚠️ المفتاح مفقود"
-                addBubble("اضغط على زر (⚙️ المفاتيح) في الأعلى وأدخل مفتاح Google Gemini أولاً.", false)
+                addBubble("اضغط على (⚙️ المفاتيح) في الأعلى وأدخل مفتاح Google Gemini أولاً.", false)
             }
             return
         }
 
         val base = decodeUrl("https%3A%2F%2Fgenerativelanguage%2Egoogleapis%2Ecom%2Fv1beta%2Fmodels%2Fgemini-3.5-flash-lite%3AgenerateContent%3Fkey%3D")
+        val contents = JSONArray()
+        val hist = JSONArray(prefs.getString("history", "[]"))
+        val start = maxOf(0, hist.length() - 10)
+        for (i in start until hist.length() - 1) {
+            val item = hist.getJSONObject(i)
+            val role = if (item.getBoolean("u")) "user" else "model"
+            contents.put(JSONObject().put("role", role).put("parts", JSONArray().put(JSONObject().put("text", item.getString("t")))))
+        }
+
         val parts = JSONArray()
         if (prompt.isNotEmpty()) parts.put(JSONObject().put("text", prompt))
         if (imgBase64 != null) {
@@ -306,8 +331,9 @@ class MainActivity : Activity() {
                 put("data", imgBase64)
             }))
         }
+        contents.put(JSONObject().put("role", "user").put("parts", parts))
 
-        val body = JSONObject().put("contents", JSONArray().put(JSONObject().put("parts", parts)))
+        val body = JSONObject().put("contents", contents)
         val conn = (URL(base + key).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             setRequestProperty("Content-Type", "application/json")
@@ -338,7 +364,7 @@ class MainActivity : Activity() {
         if (key.isEmpty()) {
             runOnUiThread {
                 statusText.text = "⚠️ المفتاح مفقود"
-                addBubble("اضغط على زر (⚙️ المفاتيح) في الأعلى وأدخل مفتاح Groq API أولاً.", false)
+                addBubble("اضغط على (⚙️ المفاتيح) في الأعلى وأدخل مفتاح Groq API أولاً.", false)
             }
             return
         }
@@ -350,17 +376,24 @@ class MainActivity : Activity() {
         val mJson = JSONObject(mConn.inputStream.bufferedReader().readText()).getJSONArray("data")
         var activeModel = "llama-3.1-8b-instant"
         for (i in 0 until mJson.length()) {
-            val id = mJson.getJSONObject(i).getString("id")
-            if (!id.contains("whisper") && !id.contains("guard") && !id.contains("tts")) {
-                activeModel = id
+            val id = mJson.getJSONObject(i).getString("id").lowercase()
+            if ((id.contains("llama") || id.contains("qwen") || id.contains("gemma") || id.contains("mixtral")) && !id.contains("guard") && !id.contains("vision")) {
+                activeModel = mJson.getJSONObject(i).getString("id")
                 break
             }
         }
+
+        val messages = JSONArray()
+        val hist = JSONArray(prefs.getString("history", "[]"))
+        val start = maxOf(0, hist.length() - 10)
+        for (i in start until hist.length()) {
+            val item = hist.getJSONObject(i)
+            val role = if (item.getBoolean("u")) "user" else "assistant"
+            messages.put(JSONObject().put("role", role).put("content", item.getString("t")))
+        }
+
         val host = decodeUrl("https%3A%2F%2Fapi%2Egroq%2Ecom%2Fopenai%2Fv1%2Fchat%2Fcompletions")
-        val msgObj = JSONObject().put("role", "user").put("content", prompt)
-        val body = JSONObject()
-            .put("model", activeModel)
-            .put("messages", JSONArray().put(msgObj))
+        val body = JSONObject().put("model", activeModel).put("messages", messages)
 
         val conn = (URL(host).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
@@ -406,34 +439,62 @@ class MainActivity : Activity() {
             scrollView.post { scrollView.fullScroll(View.FOCUS_DOWN) }
         }
     }
-
     private fun addBubble(text: String, isUser: Boolean) {
+        val wrapper = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = if (isUser) roundedBg("#2E4A8F", 30f) else roundedBg("#1A1E2E", 30f, "#292E42")
+            setPadding(28, 22, 28, 16)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                gravity = if (isUser) Gravity.END else Gravity.START
+                setMargins(if (isUser) 60 else 8, 10, if (isUser) 8 else 60, 10)
+            }
+        }
+
         val tv = TextView(this).apply {
             this.text = text
             textSize = 15.5f
             setLineSpacing(6f, 1.15f)
             setTextColor(Color.WHITE)
-            setPadding(32, 24, 32, 24)
             setTextIsSelectable(true)
-            background = if (isUser) {
-                roundedBg("#2E4A8F", 32f)
-            } else {
-                roundedBg("#1A1E2E", 32f, "#292E42")
-            }
-            val lp = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply {
-                gravity = if (isUser) Gravity.END else Gravity.START
-                setMargins(if (isUser) 64 else 8, 10, if (isUser) 8 else 64, 10)
-            }
-            layoutParams = lp
-            setOnLongClickListener {
-                if (ttsReady) tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, null)
-                true
+        }
+        wrapper.addView(tv)
+
+        val actions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.END
+            setPadding(0, 10, 0, 0)
+        }
+        val copyBtn = TextView(this).apply {
+            this.text = "📋 نسخ"
+            textSize = 12f
+            setTextColor(Color.parseColor("#7AA2F7"))
+            setPadding(12, 4, 8, 4)
+            setOnClickListener {
+                val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                cm.setPrimaryClip(ClipData.newPlainText("AI", text))
+                Toast.makeText(this@MainActivity, "تم النسخ ✅", Toast.LENGTH_SHORT).show()
             }
         }
-        chatContainer.addView(tv)
+        actions.addView(copyBtn)
+
+        if (!isUser) {
+            val speakBtn = TextView(this).apply {
+                this.text = "🔊 استماع"
+                textSize = 12f
+                setTextColor(Color.parseColor("#9ECE6A"))
+                setPadding(12, 4, 4, 4)
+                setOnClickListener {
+                    if (ttsReady) tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, null)
+                }
+            }
+            actions.addView(speakBtn)
+        }
+
+        wrapper.addView(actions)
+        chatContainer.addView(wrapper)
         scrollView.post { scrollView.fullScroll(View.FOCUS_DOWN) }
     }
 
@@ -446,7 +507,8 @@ class MainActivity : Activity() {
     private fun loadHistory() {
         val arr = JSONArray(prefs.getString("history", "[]"))
         if (arr.length() == 0) {
-            addBubble("أهلاً بك في MySuperAI! 👋\nاضغط على زر (⚙️ المفاتيح) في الأعلى لإدخال مفتاح Gemini أو Groq ثم ابدأ الدردشة.", false)
+            addBubble("أهلاً بك في MySuperAI! 👋
+اضغط على (⚙️ المفاتيح) لإدخال مفتاحك، واكتب رسالتك مباشرة.", false)
             return
         }
         for (i in 0 until arr.length()) {
