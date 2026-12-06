@@ -27,9 +27,9 @@ object PhoneController {
             val num = p.replace(Regex("[^0-9]"), "")
             val msg = p.replace(Regex("(واتساب|ارسل|أرسل|الى|إلى|[0-9+])"), "").trim()
             val url = if (num.length >= 7) {
-                "https://whatsapp.com{URLEncoder.encode(msg, "UTF-8")}"
+                java.net.URLDecoder.decode("https%3A%2F%2Fapi%2Ewhatsapp%2Ecom%2Fsend%3Fphone%3D", "UTF-8") + num + "&text=" + URLEncoder.encode(msg, "UTF-8")
             } else {
-                "https://whatsapp.com{URLEncoder.encode(msg, "UTF-8")}"
+                java.net.URLDecoder.decode("https%3A%2F%2Fapi%2Ewhatsapp%2Ecom%2Fsend%3Ftext%3D", "UTF-8") + URLEncoder.encode(msg, "UTF-8")
             }
             val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
