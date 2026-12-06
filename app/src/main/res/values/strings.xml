@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">MySuperAI</string>
+    <string name="acc_desc">يسمح لمساعد MySuperAI بقراءة محتوى الشاشة في النافذة المنبثقة لتلخيصه أو الرد عليه.</string>
+</resources>

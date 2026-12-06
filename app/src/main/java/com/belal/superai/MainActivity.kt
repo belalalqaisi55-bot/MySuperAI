@@ -99,6 +99,26 @@ class MainActivity : Activity() {
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
 
+        val btnScreen = makePillBtn("👁️ الشاشة") {
+            if (ScreenReaderService.instance == null) {
+                AlertDialog.Builder(this)
+                    .setTitle("تفعيل قارئ الشاشة")
+                    .setMessage("لقراءة محتوى أي تطبيق عند فتح MySuperAI في نافذة منبثقة، فعّل خدمة (MySuperAI) من إعدادات إمكانية الوصول.")
+                    .setPositiveButton("فتح الإعدادات") { _, _ ->
+                        startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                    }
+                    .setNegativeButton("إلغاء", null)
+                    .show()
+            } else {
+                val screenTxt = ScreenReaderService.captureCurrentScreen()
+                if (screenTxt.isEmpty()) {
+                    Toast.makeText(this, "افتح التطبيق المراد قراءته خلف النافذة المنبثقة أولاً", Toast.LENGTH_LONG).show()
+                } else {
+                    inputEdit.setText("لخّص محتوى هذه الشاشة واقترح رداً مناسباً عليها:\n\n$screenTxt")
+                    sendMessage()
+                }
+            }
+        }
         val btnSettings = makePillBtn("⚙️ المفاتيح") { showApiDialog() }
         val btnClear = makePillBtn("🗑️ مسح") {
             prefs.edit().remove("history").apply()
@@ -107,6 +127,7 @@ class MainActivity : Activity() {
         }
 
         topRow.addView(title)
+        topRow.addView(btnScreen)
         topRow.addView(btnSettings)
         topRow.addView(btnClear)
         root.addView(topRow)
@@ -290,6 +311,13 @@ class MainActivity : Activity() {
     private fun sendMessage() {
         val prompt = inputEdit.text.toString().trim()
         if (prompt.isEmpty() && selectedImageBase64 == null) return
+        val phoneAction = PhoneController.tryExecuteCommand(this, prompt)
+        if (phoneAction != null) {
+            addBubble(prompt, true)
+            addBubble(phoneAction, false)
+            inputEdit.setText("")
+            return
+        }
         val displayMsg = if (selectedImageBase64 != null) "🖼️ [صورة مرفقة]\n$prompt" else prompt
         addBubble(displayMsg, true)
         saveMessage(displayMsg, true)
