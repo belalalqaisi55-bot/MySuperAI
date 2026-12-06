@@ -79,12 +79,7 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun val km = getSystemService(Context.KEYGUARD_SERVICE) as android.app.KeyguardManager
-        if (km.isKeyguardSecure && prefs.getBoolean("lock_enabled", false)) {
-            val authIntent = km.createConfirmDeviceCredentialIntent("قفل الحارس الإلكتروني", "تحقق من هويتك لفتح MySuperAI")
-            if (authIntent != null) startActivityForResult(authIntent, 303)
-        }
-        buildUI() {
+    private fun buildUI() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.parseColor("#0B0D14"))
