@@ -93,7 +93,8 @@ class MainActivity : Activity() {
             setBackgroundColor(Color.parseColor("#0B0D14"))
             setPadding(28, 48, 28, 28)
             setOnApplyWindowInsetsListener { v, insets ->
-                v.setPadding(28, insets.systemWindowInsetTop + 20, 28, insets.systemWindowInsetBottom + 20)
+                val sys = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.ime())
+                v.setPadding(28, sys.top + 20, 28, sys.bottom + 20)
                 insets
             }
         }
@@ -421,7 +422,7 @@ class MainActivity : Activity() {
     }
     private fun formatMarkdown(raw: String): CharSequence {
         val escaped = Html.escapeHtml(raw)
-            .replace(Regex("\\*\\*(.*?)\\*\\*"), "<b><font color='#7AA2F7'>$1</font></b>")
+            .replace(Regex("\\*\\*(.+?)\\*\\*"), "<b><font color='#7AA2F7'>$1</font></b>")
             .replace(Regex("`([^`]+)`"), "<font color='#9ECE6A'><b>$1</b></font>")
             .replace("\n", "<br/>")
         return Html.fromHtml(escaped, Html.FROM_HTML_MODE_COMPACT)
