@@ -15,6 +15,14 @@ android {
         versionName = "1.0"
     }
 
+    signingConfigs {
+        getByName("debug") {
+            storeFile = file("../my_release.jks")
+            storePassword = "password123"
+            keyAlias = "mykey"
+            keyPassword = "password123"
+        }
+    }
     buildTypes {
         release {
             isMinifyEnabled = false

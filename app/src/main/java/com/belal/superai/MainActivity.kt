@@ -73,6 +73,7 @@ class MainActivity : Activity() {
             if (strokeHex != null) setStroke(2, Color.parseColor(strokeHex))
         }
     }
+
     private fun buildUI() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -91,8 +92,8 @@ class MainActivity : Activity() {
         }
 
         val title = TextView(this).apply {
-            text = "✨ MySuperAI"
-            textSize = 21f
+            text = "⚡ MySuperAI Hub"
+            textSize = 20f
             setTypeface(null, Typeface.BOLD)
             setTextColor(Color.parseColor("#7AA2F7"))
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
@@ -118,7 +119,13 @@ class MainActivity : Activity() {
         }
 
         modelSpinner = Spinner(this).apply {
-            val models = arrayOf("Gemini 3.5 Flash Lite", "Groq Llama", "توليد صورة (AI)")
+            val models = arrayOf(
+                "Gemini 3.5 Flash Lite",
+                "Groq Llama",
+                "OpenRouter (DeepSeek/GPT)",
+                "🏛️ المجلس (Gemini + Groq)",
+                "🎨 توليد صورة (AI)"
+            )
             adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, models)
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
@@ -183,7 +190,7 @@ class MainActivity : Activity() {
         }
 
         inputEdit = EditText(this).apply {
-            hint = "اكتب رسالتك هنا..."
+            hint = "اسأل أي نموذج أو استشر المجلس..."
             setHintTextColor(Color.parseColor("#565F89"))
             setTextColor(Color.WHITE)
             background = null
@@ -244,15 +251,25 @@ class MainActivity : Activity() {
             setPadding(48, 32, 48, 16)
         }
         val geminiInput = EditText(this).apply {
-            hint = "مفتاح Google Gemini API (AIza...)"
+            hint = "مفتاح Google Gemini (AIza...)"
             setText(prefs.getString("gemini_key", ""))
         }
         val groqInput = EditText(this).apply {
             hint = "مفتاح Groq API (gsk_...)"
             setText(prefs.getString("groq_key", ""))
         }
+        val orInput = EditText(this).apply {
+            hint = "مفتاح OpenRouter (sk-or-...)"
+            setText(prefs.getString("or_key", ""))
+        }
+        val orModelInput = EditText(this).apply {
+            hint = "نموذج OpenRouter (افتراضي: deepseek/deepseek-r1:free)"
+            setText(prefs.getString("or_model", "deepseek/deepseek-r1:free"))
+        }
         layout.addView(geminiInput)
         layout.addView(groqInput)
+        layout.addView(orInput)
+        layout.addView(orModelInput)
 
         AlertDialog.Builder(this)
             .setTitle("إعدادات مفاتيح الذكاء الاصطناعي")
@@ -261,8 +278,10 @@ class MainActivity : Activity() {
                 prefs.edit()
                     .putString("gemini_key", geminiInput.text.toString().trim())
                     .putString("groq_key", groqInput.text.toString().trim())
+                    .putString("or_key", orInput.text.toString().trim())
+                    .putString("or_model", orModelInput.text.toString().trim().ifEmpty { "deepseek/deepseek-r1:free" })
                     .apply()
-                Toast.makeText(this, "تم حفظ المفاتيح بنجاح ✅", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "تم حفظ جميع المفاتيح بنجاح ✅", Toast.LENGTH_SHORT).show()
             }
             .setNegativeButton("إلغاء", null)
             .show()
@@ -280,15 +299,17 @@ class MainActivity : Activity() {
         val imgData = selectedImageBase64
         selectedImageBase64 = null
         val mode = modelSpinner.selectedItemPosition
-        statusText.text = "⏳ جاري التفكير..."
+        statusText.text = "⏳ جاري المعالجة..."
         statusText.setTextColor(Color.parseColor("#E0AF68"))
 
         thread {
             try {
                 when (mode) {
-                    0 -> callGemini(prompt, imgData)
-                    1 -> callGroq(prompt)
-                    2 -> generateImage(prompt)
+                    0 -> callGemini(prompt, imgData, "")
+                    1 -> callGroq(prompt, "")
+                    2 -> callOpenRouter(prompt)
+                    3 -> runCouncil(prompt, imgData)
+                    4 -> generateImage(prompt)
                 }
             } catch (e: Exception) {
                 runOnUiThread {
@@ -300,14 +321,28 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun runCouncil(prompt: String, imgData: String?) {
+        runOnUiThread { statusText.text = "🏛️ المجلس يناقش..." }
+        thread {
+            try { callGemini(prompt, imgData, "🔷 [رأي Gemini]:\n") } catch (e: Exception) {
+                runOnUiThread { addBubble("🔷 [Gemini تعذر]: ${e.message}", false) }
+            }
+        }
+        thread {
+            try { callGroq(prompt, "🔶 [رأي Groq]:\n") } catch (e: Exception) {
+                runOnUiThread { addBubble("🔶 [Groq تعذر]: ${e.message}", false) }
+            }
+        }
+    }
+
     private fun decodeUrl(encoded: String): String = URLDecoder.decode(encoded, "UTF-8")
 
-    private fun callGemini(prompt: String, imgBase64: String?) {
+    private fun callGemini(prompt: String, imgBase64: String?, prefix: String) {
         val key = prefs.getString("gemini_key", "") ?: ""
         if (key.isEmpty()) {
             runOnUiThread {
                 statusText.text = "⚠️ المفتاح مفقود"
-                addBubble("اضغط على (⚙️ المفاتيح) في الأعلى وأدخل مفتاح Google Gemini أولاً.", false)
+                addBubble("اضغط على (⚙️ المفاتيح) وأدخل مفتاح Google Gemini أولاً.", false)
             }
             return
         }
@@ -346,7 +381,7 @@ class MainActivity : Activity() {
             throw Exception(conn.errorStream?.bufferedReader()?.readText() ?: "HTTP ${conn.responseCode}")
         }
 
-        val reply = JSONObject(responseStr)
+        val reply = prefix + JSONObject(responseStr)
             .getJSONArray("candidates").getJSONObject(0)
             .getJSONObject("content").getJSONArray("parts")
             .getJSONObject(0).getString("text")
@@ -358,12 +393,12 @@ class MainActivity : Activity() {
             saveMessage(reply, false)
         }
     }
-    private fun callGroq(prompt: String) {
+    private fun callGroq(prompt: String, prefix: String) {
         val key = prefs.getString("groq_key", "") ?: ""
         if (key.isEmpty()) {
             runOnUiThread {
                 statusText.text = "⚠️ المفتاح مفقود"
-                addBubble("اضغط على (⚙️ المفاتيح) في الأعلى وأدخل مفتاح Groq API أولاً.", false)
+                addBubble("اضغط على (⚙️ المفاتيح) وأدخل مفتاح Groq API أولاً.", false)
             }
             return
         }
@@ -408,7 +443,7 @@ class MainActivity : Activity() {
             throw Exception(conn.errorStream?.bufferedReader()?.readText() ?: "HTTP ${conn.responseCode}")
         }
 
-        val reply = JSONObject(responseStr)
+        val reply = prefix + JSONObject(responseStr)
             .getJSONArray("choices").getJSONObject(0)
             .getJSONObject("message").getString("content")
 
@@ -420,6 +455,54 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun callOpenRouter(prompt: String) {
+        val key = prefs.getString("or_key", "") ?: ""
+        val modelName = prefs.getString("or_model", "deepseek/deepseek-r1:free") ?: "deepseek/deepseek-r1:free"
+        if (key.isEmpty()) {
+            runOnUiThread {
+                statusText.text = "⚠️ المفتاح مفقود"
+                addBubble("اضغط على (⚙️ المفاتيح) وأدخل مفتاح OpenRouter (sk-or-...) أولاً.", false)
+            }
+            return
+        }
+
+        val messages = JSONArray()
+        val hist = JSONArray(prefs.getString("history", "[]"))
+        val start = maxOf(0, hist.length() - 10)
+        for (i in start until hist.length()) {
+            val item = hist.getJSONObject(i)
+            val role = if (item.getBoolean("u")) "user" else "assistant"
+            messages.put(JSONObject().put("role", role).put("content", item.getString("t")))
+        }
+
+        val host = decodeUrl("https%3A%2F%2Fopenrouter%2Eai%2Fapi%2Fv1%2Fchat%2Fcompletions")
+        val body = JSONObject().put("model", modelName).put("messages", messages)
+
+        val conn = (URL(host).openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            setRequestProperty("Content-Type", "application/json")
+            setRequestProperty("Authorization", "Bearer $key")
+            doOutput = true
+        }
+        OutputStreamWriter(conn.outputStream).use { it.write(body.toString()) }
+
+        val responseStr = if (conn.responseCode in 200..299) {
+            conn.inputStream.bufferedReader().readText()
+        } else {
+            throw Exception(conn.errorStream?.bufferedReader()?.readText() ?: "HTTP ${conn.responseCode}")
+        }
+
+        val reply = JSONObject(responseStr)
+            .getJSONArray("choices").getJSONObject(0)
+            .getJSONObject("message").getString("content")
+
+        runOnUiThread {
+            statusText.text = "● متصل"
+            statusText.setTextColor(Color.parseColor("#9ECE6A"))
+            addBubble(reply, false)
+            saveMessage(reply, false)
+        }
+    }
     private fun generateImage(prompt: String) {
         val encoded = URLEncoder.encode(prompt, "UTF-8")
         val base = decodeUrl("https%3A%2F%2Fimage%2Epollinations%2Eai%2Fprompt%2F")
@@ -438,6 +521,7 @@ class MainActivity : Activity() {
             scrollView.post { scrollView.fullScroll(View.FOCUS_DOWN) }
         }
     }
+
     private fun addBubble(text: String, isUser: Boolean) {
         val wrapper = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -506,7 +590,7 @@ class MainActivity : Activity() {
     private fun loadHistory() {
         val arr = JSONArray(prefs.getString("history", "[]"))
         if (arr.length() == 0) {
-            addBubble("أهلاً بك في MySuperAI! 👋\nاضغط على (⚙️ المفاتيح) لإدخال مفتاحك، واكتب رسالتك مباشرة.", false)
+            addBubble("أهلاً بك في MySuperAI Hub! ⚡\nاختر Gemini أو Groq أو OpenRouter أو وضع المجلس، وابدأ الحديث.", false)
             return
         }
         for (i in 0 until arr.length()) {
