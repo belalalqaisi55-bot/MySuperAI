@@ -343,10 +343,23 @@ class MainActivity : Activity() {
             return
         }
 
+        val modelsUrl = decodeUrl("https%3A%2F%2Fapi%2Egroq%2Ecom%2Fopenai%2Fv1%2Fmodels")
+        val mConn = (URL(modelsUrl).openConnection() as HttpURLConnection).apply {
+            setRequestProperty("Authorization", "Bearer $key")
+        }
+        val mJson = JSONObject(mConn.inputStream.bufferedReader().readText()).getJSONArray("data")
+        var activeModel = "llama-3.1-8b-instant"
+        for (i in 0 until mJson.length()) {
+            val id = mJson.getJSONObject(i).getString("id")
+            if (!id.contains("whisper") && !id.contains("guard") && !id.contains("tts")) {
+                activeModel = id
+                break
+            }
+        }
         val host = decodeUrl("https%3A%2F%2Fapi%2Egroq%2Ecom%2Fopenai%2Fv1%2Fchat%2Fcompletions")
         val msgObj = JSONObject().put("role", "user").put("content", prompt)
         val body = JSONObject()
-            .put("model", "llama-3.1-8b-instant")
+            .put("model", activeModel)
             .put("messages", JSONArray().put(msgObj))
 
         val conn = (URL(host).openConnection() as HttpURLConnection).apply {
