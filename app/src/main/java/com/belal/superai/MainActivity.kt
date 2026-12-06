@@ -63,13 +63,6 @@ class MainActivity : Activity() {
     )
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        Thread.setDefaultUncaughtExceptionHandler { _, e ->
-            val msg = android.util.Log.getStackTraceString(e)
-            runOnUiThread {
-                val tv = TextView(this).apply { text = msg; setTextColor(Color.WHITE); setBackgroundColor(Color.RED); setPadding(24,48,24,24); setTextIsSelectable(true) }
-                setContentView(ScrollView(this).apply { addView(tv) })
-            }
-        }
         super.onCreate(savedInstanceState)
         window.statusBarColor = Color.parseColor("#0B0D14")
         window.navigationBarColor = Color.parseColor("#0B0D14")
@@ -99,9 +92,8 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.parseColor("#0B0D14"))
             setPadding(28, 48, 28, 28)
-            setOnApplyWindowInsetsListener { v, insets ->
-                v.setPadding(28, insets.systemWindowInsetTop + 20, 28, insets.systemWindowInsetBottom + 20)
-                insets
+            setOnApplyWindowInsetsListener { v, insets -> try {
+                v.setPadding(28, insets.systemWindowInsetTop + 20, 28, insets.systemWindowInsetBottom + 20) } catch (_: Exception) {}; insets
             }
         }
 
@@ -426,12 +418,12 @@ class MainActivity : Activity() {
             scrollView.post { scrollView.fullScroll(View.FOCUS_DOWN) }
         }
     }
-    private fun formatMarkdown(raw: String): CharSequence { try {
+    private fun formatMarkdown(raw: String): CharSequence {
         val escaped = Html.escapeHtml(raw)
             .replace(Regex("\\*\\*(.*?)\\*\\*"), "<b><font color='#7AA2F7'>$1</font></b>")
             .replace(Regex("`([^`]+)`"), "<font color='#9ECE6A'><b>$1</b></font>")
             .replace("\n", "<br/>")
-        return Html.fromHtml(escaped, Html.FROM_HTML_MODE_COMPACT) } catch (_: Exception) { return raw }
+        return Html.fromHtml(escaped, 0)
     }
 
     private fun addBubble(text: String, isUser: Boolean) {
