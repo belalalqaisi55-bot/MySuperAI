@@ -233,7 +233,7 @@ class MainActivity : AppCompatActivity() {
             try {
                 if (mode == 2) {
                     val encoded = URLEncoder.encode(prompt, "UTF-8")
-                    val imgUrl = "https://pollinations.ai"
+                    val imgUrl = "https://image.pollinations.ai/prompt/$encoded?width=768&height=768&nologo=true"
                     val stream = URL(imgUrl).openStream()
                     val bmp = BitmapFactory.decodeStream(stream)
                     withContext(Dispatchers.Main) {
@@ -267,7 +267,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun callGemini(apiKey: String, prompt: String, imageBase64: String?): String {
-        val url = URL("https://googleapis.com")
+        val url = URL("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=$apiKey")
         val parts = JSONArray()
         if (prompt.isNotEmpty()) {
             parts.put(JSONObject().put("text", prompt))
@@ -294,7 +294,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun callGroq(apiKey: String, prompt: String): String {
-        val url = URL("https://groq.com")
+        val url = URL("https://api.groq.com/openai/v1/chat/completions")
         val messages = JSONArray().put(JSONObject().put("role", "user").put("content", prompt))
         val body = JSONObject().put("model", "llama-3.3-70b-versatile").put("messages", messages)
 
