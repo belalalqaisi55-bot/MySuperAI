@@ -4,13 +4,39 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.AlarmClock
+import android.provider.MediaStore
 import android.provider.Settings
 import java.net.URLEncoder
 
 object PhoneController {
 
+    private val arabicAliases = mapOf(
+        "واتساب" to listOf("whatsapp", "com.whatsapp"),
+        "واتس" to listOf("whatsapp", "com.whatsapp"),
+        "يوتيوب" to listOf("youtube", "com.google.android.youtube"),
+        "فيسبوك" to listOf("facebook", "com.facebook.katana"),
+        "فيس" to listOf("facebook", "com.facebook.katana"),
+        "تليجرام" to listOf("telegram", "org.telegram.messenger"),
+        "تلجرام" to listOf("telegram", "org.telegram.messenger"),
+        "انستقرام" to listOf("instagram", "com.instagram.android"),
+        "انستغرام" to listOf("instagram", "com.instagram.android"),
+        "تيك توك" to listOf("tiktok", "com.zhiliaoapp.musically"),
+        "سناب" to listOf("snapchat", "com.snapchat.android"),
+        "تويتر" to listOf("twitter", "x", "com.twitter.android"),
+        "اكس" to listOf("x", "twitter", "com.twitter.android"),
+        "جوجل" to listOf("google", "chrome", "com.android.chrome"),
+        "كروم" to listOf("chrome", "com.android.chrome"),
+        "خرائط" to listOf("maps", "com.google.android.apps.maps"),
+        "معرض" to listOf("gallery", "photos"),
+        "استوديو" to listOf("gallery", "photos"),
+        "متجر" to listOf("play store", "com.android.vending")
+    )
+
     fun tryExecuteCommand(context: Context, prompt: String): String? {
         val p = prompt.trim()
+            .replace("إفتح", "افتح")
+            .replace("أفتح", "افتح")
+            .replace("أرسل", "ارسل")
 
         if (p.startsWith("اتصل") || p.startsWith("مكالمة")) {
             val num = p.replace(Regex("[^0-9+]"), "")
@@ -23,9 +49,9 @@ object PhoneController {
             }
         }
 
-        if (p.startsWith("واتساب") || p.contains("ارسل واتساب") || p.contains("أرسل واتساب")) {
+        if (p.startsWith("واتساب ") || p.contains("ارسل واتساب")) {
             val num = p.replace(Regex("[^0-9]"), "")
-            val msg = p.replace(Regex("(واتساب|ارسل|أرسل|الى|إلى|[0-9+])"), "").trim()
+            val msg = p.replace(Regex("(واتساب|ارسل|الى|إلى|[0-9+])"), "").trim()
             val url = if (num.length >= 7) {
                 java.net.URLDecoder.decode("https%3A%2F%2Fapi%2Ewhatsapp%2Ecom%2Fsend%3Fphone%3D", "UTF-8") + num + "&text=" + URLEncoder.encode(msg, "UTF-8")
             } else {
@@ -55,28 +81,48 @@ object PhoneController {
         }
 
         if (p.startsWith("افتح ")) {
-            val appName = p.removePrefix("افتح ").trim().lowercase()
-            if (appName.contains("واي فاي") || appName.contains("wifi")) {
+            val rawName = p.removePrefix("افتح ").trim().lowercase()
+            val cleanName = if (rawName.startsWith("ال") && rawName.length > 3) rawName.removePrefix("ال") else rawName
+
+            if (cleanName.contains("واي فاي") || cleanName.contains("wifi")) {
                 context.startActivity(Intent(Settings.ACTION_WIFI_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 return "📶 تم فتح إعدادات الواي فاي"
             }
-            if (appName.contains("بلوتوث") || appName.contains("bluetooth")) {
+            if (cleanName.contains("بلوتوث") || cleanName.contains("bluetooth")) {
                 context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 return "🔵 تم فتح إعدادات البلوتوث"
             }
+            if (cleanName.contains("اعدادات") || cleanName.contains("إعدادات") || cleanName.contains("settings")) {
+                context.startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                return "⚙️ تم فتح إعدادات الهاتف"
+            }
+            if (cleanName.contains("كاميرا") || cleanName.contains("camera")) {
+                context.startActivity(Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                return "📷 تم فتح الكاميرا"
+            }
+
+            val targets = mutableListOf(rawName, cleanName)
+            for ((arKey, enList) in arabicAliases) {
+                if (cleanName.contains(arKey)) targets.addAll(enList)
+            }
+
             val pm = context.packageManager
             val apps = pm.getInstalledApplications(0)
-            for (app in apps) {
-                val label = pm.getApplicationLabel(app).toString().lowercase()
-                if (label.contains(appName)) {
-                    val launch = pm.getLaunchIntentForPackage(app.packageName)
-                    if (launch != null) {
-                        launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        context.startActivity(launch)
-                        return "🚀 تم فتح تطبيق: ${pm.getApplicationLabel(app)}"
+            for (target in targets) {
+                for (app in apps) {
+                    val label = pm.getApplicationLabel(app).toString().lowercase()
+                    val pkg = app.packageName.lowercase()
+                    if (label.contains(target) || pkg.contains(target)) {
+                        val launch = pm.getLaunchIntentForPackage(app.packageName)
+                        if (launch != null) {
+                            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            context.startActivity(launch)
+                            return "🚀 تم فتح تطبيق: ${pm.getApplicationLabel(app)}"
+                        }
                     }
                 }
             }
+            return "⚠️ لم أجد تطبيقاً باسم \"$rawName\" مثبتاً على هاتفك."
         }
 
         return null
