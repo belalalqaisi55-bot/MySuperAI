@@ -271,8 +271,7 @@ class MainActivity : Activity() {
     private fun sendMessage() {
         val prompt = inputEdit.text.toString().trim()
         if (prompt.isEmpty() && selectedImageBase64 == null) return
-        val displayMsg = if (selectedImageBase64 != null) "🖼️ [صورة مرفقة]
-$prompt" else prompt
+        val displayMsg = if (selectedImageBase64 != null) "🖼️ [صورة مرفقة]\n$prompt" else prompt
         addBubble(displayMsg, true)
         saveMessage(displayMsg, true)
         inputEdit.setText("")
@@ -507,8 +506,7 @@ $prompt" else prompt
     private fun loadHistory() {
         val arr = JSONArray(prefs.getString("history", "[]"))
         if (arr.length() == 0) {
-            addBubble("أهلاً بك في MySuperAI! 👋
-اضغط على (⚙️ المفاتيح) لإدخال مفتاحك، واكتب رسالتك مباشرة.", false)
+            addBubble("أهلاً بك في MySuperAI! 👋\nاضغط على (⚙️ المفاتيح) لإدخال مفتاحك، واكتب رسالتك مباشرة.", false)
             return
         }
         for (i in 0 until arr.length()) {
