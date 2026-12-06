@@ -19,6 +19,7 @@ import android.speech.tts.TextToSpeech
 import android.util.Base64
 import android.view.Gravity
 import android.view.View
+import android.view.WindowInsets
 import android.widget.*
 import org.json.JSONArray
 import org.json.JSONObject
@@ -26,6 +27,7 @@ import java.io.ByteArrayOutputStream
 import java.io.OutputStreamWriter
 import java.net.HttpURLConnection
 import java.net.URL
+import java.net.URLDecoder
 import java.net.URLEncoder
 import java.util.Locale
 import kotlin.concurrent.thread
@@ -43,21 +45,9 @@ class MainActivity : Activity() {
     private val prefs by lazy { getSharedPreferences("MySuperAI_Prefs", Context.MODE_PRIVATE) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        Thread.setDefaultUncaughtExceptionHandler { _, throwable ->
-            val err = android.util.Log.getStackTraceString(throwable)
-            runOnUiThread {
-                val tv = TextView(this).apply {
-                    text = "حدث خطأ غير متوقع:\n\n$err"
-                    setTextColor(Color.WHITE)
-                    setBackgroundColor(Color.parseColor("#8B0000"))
-                    setPadding(32, 32, 32, 32)
-                    setTextIsSelectable(true)
-                }
-                setContentView(ScrollView(this).apply { addView(tv) })
-            }
-        }
-
         super.onCreate(savedInstanceState)
+        window.statusBarColor = Color.parseColor("#0B0D14")
+        window.navigationBarColor = Color.parseColor("#0B0D14")
 
         try {
             tts = TextToSpeech(this) { status ->
@@ -72,60 +62,84 @@ class MainActivity : Activity() {
         loadHistory()
     }
 
+    private fun roundedBg(colorHex: String, radius: Float, strokeHex: String? = null): GradientDrawable {
+        return GradientDrawable().apply {
+            cornerRadius = radius
+            setColor(Color.parseColor(colorHex))
+            if (strokeHex != null) setStroke(2, Color.parseColor(strokeHex))
+        }
+    }
     private fun buildUI() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#0F111A"))
-            setPadding(24, 36, 24, 24)
+            setBackgroundColor(Color.parseColor("#0B0D14"))
+            setPadding(32, 48, 32, 32)
+            setOnApplyWindowInsetsListener { v, insets ->
+                val sys = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.ime())
+                v.setPadding(32, sys.top + 24, 32, sys.bottom + 24)
+                insets
+            }
         }
 
-        val header = LinearLayout(this).apply {
+        val topRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, 0, 0, 16)
         }
 
         val title = TextView(this).apply {
-            text = "MySuperAI"
-            textSize = 20f
+            text = "✨ MySuperAI"
+            textSize = 22f
             setTypeface(null, Typeface.BOLD)
             setTextColor(Color.parseColor("#7AA2F7"))
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
 
-        modelSpinner = Spinner(this).apply {
-            val models = arrayOf("Gemini 2.5 Flash", "Groq Llama 3.3", "توليد صورة (Pollinations)")
-            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, models)
-            setBackgroundColor(Color.parseColor("#1F2335"))
-        }
-
-        val btnSettings = makeIconBtn("⚙️") { showApiDialog() }
-        val btnClear = makeIconBtn("🗑️") {
+        val btnSettings = makePillBtn("⚙️ المفاتيح") { showApiDialog() }
+        val btnClear = makePillBtn("🗑️ مسح") {
             prefs.edit().remove("history").apply()
             chatContainer.removeAllViews()
             addBubble("تم مسح سجل المحادثة.", false)
         }
 
-        header.addView(title)
-        header.addView(modelSpinner)
-        header.addView(btnSettings)
-        header.addView(btnClear)
-        root.addView(header)
+        topRow.addView(title)
+        topRow.addView(btnSettings)
+        topRow.addView(btnClear)
+        root.addView(topRow)
+
+        val subRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = roundedBg("#161926", 28f, "#292E42")
+            setPadding(24, 12, 24, 12)
+        }
+
+        modelSpinner = Spinner(this).apply {
+            val models = arrayOf("Gemini 2.5 Flash", "Groq Llama 3.3", "توليد صورة (AI)")
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, models)
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
 
         statusText = TextView(this).apply {
-            text = "جاهز للعمل"
-            textSize = 12f
+            text = "● متصل"
+            textSize = 13f
+            setTypeface(null, Typeface.BOLD)
             setTextColor(Color.parseColor("#9ECE6A"))
-            setPadding(4, 0, 4, 12)
+            setPadding(16, 0, 8, 0)
         }
-        root.addView(statusText)
+
+        subRow.addView(modelSpinner)
+        subRow.addView(statusText)
+        root.addView(subRow)
 
         scrollView = ScrollView(this).apply {
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f)
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f).apply {
+                setMargins(0, 20, 0, 20)
+            }
         }
         chatContainer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(8, 8, 8, 8)
+            setPadding(4, 8, 4, 8)
         }
         scrollView.addView(chatContainer)
         root.addView(scrollView)
@@ -133,15 +147,16 @@ class MainActivity : Activity() {
         val bottomBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, 16, 0, 0)
+            background = roundedBg("#161926", 50f, "#292E42")
+            setPadding(16, 10, 16, 10)
         }
 
-        val btnImg = makeIconBtn("🖼️") {
+        val btnImg = makeCircleBtn("🖼️") {
             val intent = Intent(Intent.ACTION_PICK, MediaStore.Images.Media.EXTERNAL_CONTENT_URI)
             startActivityForResult(intent, 101)
         }
 
-        val btnMic = makeIconBtn("🎤") {
+        val btnMic = makeCircleBtn("🎤") {
             if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
                 requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 201)
             } else {
@@ -157,14 +172,23 @@ class MainActivity : Activity() {
 
         inputEdit = EditText(this).apply {
             hint = "اكتب رسالتك هنا..."
-            setHintTextColor(Color.GRAY)
+            setHintTextColor(Color.parseColor("#565F89"))
             setTextColor(Color.WHITE)
-            setBackgroundColor(Color.parseColor("#1A1B26"))
-            setPadding(24, 20, 24, 20)
+            background = null
+            maxLines = 4
+            setPadding(20, 16, 20, 16)
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
 
-        val btnSend = makeIconBtn("➤") { sendMessage() }
+        val btnSend = TextView(this).apply {
+            text = "➤"
+            textSize = 18f
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            background = roundedBg("#3D59A1", 45f)
+            layoutParams = LinearLayout.LayoutParams(96, 96)
+            setOnClickListener { sendMessage() }
+        }
 
         bottomBar.addView(btnImg)
         bottomBar.addView(btnMic)
@@ -174,16 +198,28 @@ class MainActivity : Activity() {
 
         setContentView(root)
     }
-
-    private fun makeIconBtn(label: String, onClick: () -> Unit): Button {
-        return Button(this).apply {
+    private fun makePillBtn(label: String, onClick: () -> Unit): TextView {
+        return TextView(this).apply {
             text = label
-            textSize = 16f
+            textSize = 13f
+            setTextColor(Color.parseColor("#C0CAF5"))
+            background = roundedBg("#1F2335", 30f, "#292E42")
+            setPadding(24, 14, 24, 14)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { setMargins(8, 0, 0, 0) }
+            setOnClickListener { onClick() }
+        }
+    }
+
+    private fun makeCircleBtn(label: String, onClick: () -> Unit): TextView {
+        return TextView(this).apply {
+            text = label
+            textSize = 18f
+            gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
-            setBackgroundColor(Color.parseColor("#24283B"))
-            val lp = LinearLayout.LayoutParams(110, 110)
-            lp.setMargins(6, 0, 6, 0)
-            layoutParams = lp
+            layoutParams = LinearLayout.LayoutParams(88, 88)
             setOnClickListener { onClick() }
         }
     }
@@ -191,10 +227,10 @@ class MainActivity : Activity() {
     private fun showApiDialog() {
         val layout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(40, 24, 40, 24)
+            setPadding(48, 32, 48, 16)
         }
         val geminiInput = EditText(this).apply {
-            hint = "مفتاح Google Gemini API"
+            hint = "مفتاح Google Gemini API (AIza...)"
             setText(prefs.getString("gemini_key", ""))
         }
         val groqInput = EditText(this).apply {
@@ -205,14 +241,14 @@ class MainActivity : Activity() {
         layout.addView(groqInput)
 
         AlertDialog.Builder(this)
-            .setTitle("إعدادات مفاتيح API")
+            .setTitle("إعدادات مفاتيح الذكاء الاصطناعي")
             .setView(layout)
             .setPositiveButton("حفظ") { _, _ ->
                 prefs.edit()
                     .putString("gemini_key", geminiInput.text.toString().trim())
                     .putString("groq_key", groqInput.text.toString().trim())
                     .apply()
-                Toast.makeText(this, "تم حفظ المفاتيح بنجاح", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this, "تم حفظ المفاتيح بنجاح ✅", Toast.LENGTH_SHORT).show()
             }
             .setNegativeButton("إلغاء", null)
             .show()
@@ -221,8 +257,7 @@ class MainActivity : Activity() {
     private fun sendMessage() {
         val prompt = inputEdit.text.toString().trim()
         if (prompt.isEmpty() && selectedImageBase64 == null) return
-
-        val displayMsg = if (selectedImageBase64 != null) "[صورة مرفقة]\n$prompt" else prompt
+        val displayMsg = if (selectedImageBase64 != null) "🖼️ [صورة مرفقة]\n$prompt" else prompt
         addBubble(displayMsg, true)
         saveMessage(displayMsg, true)
         inputEdit.setText("")
@@ -230,7 +265,8 @@ class MainActivity : Activity() {
         val imgData = selectedImageBase64
         selectedImageBase64 = null
         val mode = modelSpinner.selectedItemPosition
-        statusText.text = "جاري المعالجة..."
+        statusText.text = "⏳ جاري التفكير..."
+        statusText.setTextColor(Color.parseColor("#E0AF68"))
 
         thread {
             try {
@@ -241,24 +277,27 @@ class MainActivity : Activity() {
                 }
             } catch (e: Exception) {
                 runOnUiThread {
-                    statusText.text = "خطأ"
+                    statusText.text = "⚠️ خطأ"
+                    statusText.setTextColor(Color.parseColor("#F7768E"))
                     addBubble("حدث خطأ: ${e.message}", false)
                 }
             }
         }
     }
 
+    private fun decodeUrl(encoded: String): String = URLDecoder.decode(encoded, "UTF-8")
+
     private fun callGemini(prompt: String, imgBase64: String?) {
         val key = prefs.getString("gemini_key", "") ?: ""
         if (key.isEmpty()) {
             runOnUiThread {
-                statusText.text = "مفتاح Gemini مفقود"
-                addBubble("يرجى إدخال مفتاح Google Gemini من زر الإعدادات ⚙️ أولاً.", false)
+                statusText.text = "⚠️ المفتاح مفقود"
+                addBubble("اضغط على زر (⚙️ المفاتيح) في الأعلى وأدخل مفتاح Google Gemini أولاً.", false)
             }
             return
         }
 
-        val host = listOf("https:/", "https://googleapis.com", "v1beta", "models", "gemini-2.5-flash:generateContent?key=$key").joinToString("/")
+        val base = decodeUrl("https%3A%2F%2Fgenerativelanguage%2Egoogleapis%2Ecom%2Fv1beta%2Fmodels%2Fgemini-2.5-flash%3AgenerateContent%3Fkey%3D")
         val parts = JSONArray()
         if (prompt.isNotEmpty()) parts.put(JSONObject().put("text", prompt))
         if (imgBase64 != null) {
@@ -269,7 +308,7 @@ class MainActivity : Activity() {
         }
 
         val body = JSONObject().put("contents", JSONArray().put(JSONObject().put("parts", parts)))
-        val conn = (URL(host).openConnection() as HttpURLConnection).apply {
+        val conn = (URL(base + key).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             setRequestProperty("Content-Type", "application/json")
             doOutput = true
@@ -288,23 +327,23 @@ class MainActivity : Activity() {
             .getJSONObject(0).getString("text")
 
         runOnUiThread {
-            statusText.text = "Gemini 2.5 Flash"
+            statusText.text = "● متصل"
+            statusText.setTextColor(Color.parseColor("#9ECE6A"))
             addBubble(reply, false)
             saveMessage(reply, false)
         }
     }
-
     private fun callGroq(prompt: String) {
         val key = prefs.getString("groq_key", "") ?: ""
         if (key.isEmpty()) {
             runOnUiThread {
-                statusText.text = "مفتاح Groq مفقود"
-                addBubble("يرجى إدخال مفتاح Groq API من زر الإعدادات ⚙️ أولاً.", false)
+                statusText.text = "⚠️ المفتاح مفقود"
+                addBubble("اضغط على زر (⚙️ المفاتيح) في الأعلى وأدخل مفتاح Groq API أولاً.", false)
             }
             return
         }
 
-        val host = listOf("https:/", "https://groq.com", "openai", "v1", "chat", "completions").joinToString("/")
+        val host = decodeUrl("https%3A%2F%2Fapi%2Egroq%2Ecom%2Fopenai%2Fv1%2Fchat%2Fcompletions")
         val msgObj = JSONObject().put("role", "user").put("content", prompt)
         val body = JSONObject()
             .put("model", "llama-3.3-70b-versatile")
@@ -329,7 +368,8 @@ class MainActivity : Activity() {
             .getJSONObject("message").getString("content")
 
         runOnUiThread {
-            statusText.text = "Groq Llama 3.3"
+            statusText.text = "● متصل"
+            statusText.setTextColor(Color.parseColor("#9ECE6A"))
             addBubble(reply, false)
             saveMessage(reply, false)
         }
@@ -337,12 +377,13 @@ class MainActivity : Activity() {
 
     private fun generateImage(prompt: String) {
         val encoded = URLEncoder.encode(prompt, "UTF-8")
-        val imgUrl = listOf("https:/", "image.pollinations.ai", "prompt", "$encoded?nologo=true").joinToString("/")
-        val conn = URL(imgUrl).openConnection() as HttpURLConnection
+        val base = decodeUrl("https%3A%2F%2Fimage%2Epollinations%2Eai%2Fprompt%2F")
+        val conn = URL("$base$encoded?nologo=true").openConnection() as HttpURLConnection
         val bmp = BitmapFactory.decodeStream(conn.inputStream)
 
         runOnUiThread {
-            statusText.text = "تم توليد الصورة"
+            statusText.text = "● تم التوليد"
+            statusText.setTextColor(Color.parseColor("#9ECE6A"))
             val iv = ImageView(this).apply {
                 setImageBitmap(bmp)
                 adjustViewBounds = true
@@ -356,20 +397,22 @@ class MainActivity : Activity() {
     private fun addBubble(text: String, isUser: Boolean) {
         val tv = TextView(this).apply {
             this.text = text
-            textSize = 15f
+            textSize = 15.5f
+            setLineSpacing(6f, 1.15f)
             setTextColor(Color.WHITE)
-            setPadding(28, 20, 28, 20)
+            setPadding(32, 24, 32, 24)
             setTextIsSelectable(true)
-            background = GradientDrawable().apply {
-                cornerRadius = 24f
-                setColor(Color.parseColor(if (isUser) "#3D59A1" else "#1F2335"))
+            background = if (isUser) {
+                roundedBg("#2E4A8F", 32f)
+            } else {
+                roundedBg("#1A1E2E", 32f, "#292E42")
             }
             val lp = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply {
                 gravity = if (isUser) Gravity.END else Gravity.START
-                setMargins(12, 8, 12, 8)
+                setMargins(if (isUser) 64 else 8, 10, if (isUser) 8 else 64, 10)
             }
             layoutParams = lp
             setOnLongClickListener {
@@ -389,6 +432,10 @@ class MainActivity : Activity() {
 
     private fun loadHistory() {
         val arr = JSONArray(prefs.getString("history", "[]"))
+        if (arr.length() == 0) {
+            addBubble("أهلاً بك في MySuperAI! 👋\nاضغط على زر (⚙️ المفاتيح) في الأعلى لإدخال مفتاح Gemini أو Groq ثم ابدأ الدردشة.", false)
+            return
+        }
         for (i in 0 until arr.length()) {
             val obj = arr.getJSONObject(i)
             addBubble(obj.getString("t"), obj.getBoolean("u"))
@@ -406,7 +453,7 @@ class MainActivity : Activity() {
             val out = ByteArrayOutputStream()
             bmp.compress(Bitmap.CompressFormat.JPEG, 70, out)
             selectedImageBase64 = Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
-            statusText.text = "تم إرفاق صورة من المعرض ✅"
+            statusText.text = "🖼️ صورة جاهزة"
         } else if (requestCode == 102) {
             val matches = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
             if (!matches.isNullOrEmpty()) inputEdit.setText(matches[0])
