@@ -12,9 +12,19 @@ class ScreenReaderService : AccessibilityService() {
 
         fun captureCurrentScreen(): String {
             val service = instance ?: return ""
-            val root = service.rootInActiveWindow ?: return lastScreenText
             val sb = StringBuilder()
-            extractText(root, sb)
+            try {
+                for (win in service.windows) {
+                    val root = win.root ?: continue
+                    val pkg = root.packageName?.toString() ?: ""
+                    if (pkg != "com.belal.superai" && pkg != "com.android.systemui") {
+                        extractText(root, sb)
+                    }
+                }
+            } catch (_: Exception) {}
+            if (sb.isEmpty()) {
+                extractText(service.rootInActiveWindow, sb)
+            }
             val result = sb.toString().trim()
             if (result.isNotEmpty()) lastScreenText = result
             return lastScreenText
@@ -25,8 +35,11 @@ class ScreenReaderService : AccessibilityService() {
             val pkg = node.packageName?.toString() ?: ""
             if (pkg == "com.belal.superai") return
             val t = node.text?.toString()?.trim()
+            val desc = node.contentDescription?.toString()?.trim()
             if (!t.isNullOrEmpty() && t.length > 1) {
                 sb.append(t).append("\n")
+            } else if (!desc.isNullOrEmpty() && desc.length > 2) {
+                sb.append(desc).append("\n")
             }
             for (i in 0 until node.childCount) {
                 extractText(node.getChild(i), sb)

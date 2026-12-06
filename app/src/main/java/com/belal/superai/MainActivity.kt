@@ -61,6 +61,11 @@ class MainActivity : Activity() {
             }
         } catch (_: Exception) {}
 
+        val km = getSystemService(Context.KEYGUARD_SERVICE) as android.app.KeyguardManager
+        if (km.isKeyguardSecure && prefs.getBoolean("lock_enabled", false)) {
+            val authIntent = km.createConfirmDeviceCredentialIntent("قفل الحارس الإلكتروني", "تحقق من هويتك لفتح MySuperAI")
+            if (authIntent != null) startActivityForResult(authIntent, 303)
+        }
         buildUI()
         try { loadHistory() } catch (_: Exception) { prefs.edit().remove("history").apply() }
         inputEdit.requestFocus()
@@ -74,7 +79,12 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun buildUI() {
+    private fun val km = getSystemService(Context.KEYGUARD_SERVICE) as android.app.KeyguardManager
+        if (km.isKeyguardSecure && prefs.getBoolean("lock_enabled", false)) {
+            val authIntent = km.createConfirmDeviceCredentialIntent("قفل الحارس الإلكتروني", "تحقق من هويتك لفتح MySuperAI")
+            if (authIntent != null) startActivityForResult(authIntent, 303)
+        }
+        buildUI() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.parseColor("#0B0D14"))
@@ -91,9 +101,14 @@ class MainActivity : Activity() {
             setPadding(0, 0, 0, 16)
         }
 
+        val logoView = ImageView(this).apply {
+            setImageResource(R.drawable.app_logo)
+            alpha = 0.85f
+            layoutParams = LinearLayout.LayoutParams(72, 72).apply { setMargins(0, 0, 10, 0) }
+        }
         val title = TextView(this).apply {
-            text = "⚡ MySuperAI Hub"
-            textSize = 20f
+            text = "SuperAI"
+            textSize = 16f
             setTypeface(null, Typeface.BOLD)
             setTextColor(Color.parseColor("#7AA2F7"))
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
@@ -120,14 +135,27 @@ class MainActivity : Activity() {
             }
         }
         val btnSettings = makePillBtn("⚙️ المفاتيح") { showApiDialog() }
-        val btnClear = makePillBtn("🗑️ مسح") {
+        val btnGuard = makePillBtn("🛡️ فحص") {
+            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            val clip = cm.primaryClip?.getItemAt(0)?.text?.toString() ?: ""
+            val target = inputEdit.text.toString().trim().ifEmpty { clip }
+            if (target.isEmpty()) {
+                Toast.makeText(this, "انسخ رابطاً أو رسالة مشبوهة أو اكتبها ثم اضغط 🛡️ فحص", Toast.LENGTH_LONG).show()
+            } else {
+                inputEdit.setText("أنت خبير أمن سيبراني (الحارس الإلكتروني). افحص هذا الرابط أو الرسالة بدقة، وحدد هل هو آمن أم احتيال/تصيد إلكتروني (Phishing) مع ذكر السبب ونصيحة الحماية:\n\n$target")
+                sendMessage()
+            }
+        }
+        val btnClear = makePillBtn("🗑️") {
             prefs.edit().remove("history").apply()
             chatContainer.removeAllViews()
             addBubble("تم مسح سجل المحادثة وبدء جلسة جديدة.", false)
         }
 
+        topRow.addView(logoView)
         topRow.addView(title)
         topRow.addView(btnScreen)
+        topRow.addView(btnGuard)
         topRow.addView(btnSettings)
         topRow.addView(btnClear)
         root.addView(topRow)
@@ -283,6 +311,11 @@ class MainActivity : Activity() {
             hint = "مفتاح OpenRouter (sk-or-...)"
             setText(prefs.getString("or_key", ""))
         }
+        val lockSwitch = Switch(this).apply {
+            text = "🔒 تفعيل قفل التطبيق بالبصمة / رمز الهاتف"
+            isChecked = prefs.getBoolean("lock_enabled", false)
+            setPadding(0, 16, 0, 16)
+        }
         val orModelInput = EditText(this).apply {
             hint = "نموذج OpenRouter (افتراضي: deepseek/deepseek-r1:free)"
             setText(prefs.getString("or_model", "deepseek/deepseek-r1:free"))
@@ -291,6 +324,7 @@ class MainActivity : Activity() {
         layout.addView(groqInput)
         layout.addView(orInput)
         layout.addView(orModelInput)
+        layout.addView(lockSwitch)
 
         AlertDialog.Builder(this)
             .setTitle("إعدادات مفاتيح الذكاء الاصطناعي")
@@ -301,6 +335,7 @@ class MainActivity : Activity() {
                     .putString("groq_key", groqInput.text.toString().trim())
                     .putString("or_key", orInput.text.toString().trim())
                     .putString("or_model", orModelInput.text.toString().trim().ifEmpty { "deepseek/deepseek-r1:free" })
+                    .putBoolean("lock_enabled", lockSwitch.isChecked)
                     .apply()
                 Toast.makeText(this, "تم حفظ جميع المفاتيح بنجاح ✅", Toast.LENGTH_SHORT).show()
             }
