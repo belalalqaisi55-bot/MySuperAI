@@ -115,7 +115,7 @@ class MainActivity : Activity() {
         }
 
         modelSpinner = Spinner(this).apply {
-            val models = arrayOf("Gemini 2.5 Flash", "Groq Llama 3.3", "توليد صورة (AI)")
+            val models = arrayOf("Gemini 3.5 Flash Lite", "Groq Llama 3.3", "توليد صورة (AI)")
             adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, models)
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
@@ -297,7 +297,7 @@ class MainActivity : Activity() {
             return
         }
 
-        val base = decodeUrl("https%3A%2F%2Fgenerativelanguage%2Egoogleapis%2Ecom%2Fv1beta%2Fmodels%2Fgemini-2.5-flash%3AgenerateContent%3Fkey%3D")
+        val base = decodeUrl("https%3A%2F%2Fgenerativelanguage%2Egoogleapis%2Ecom%2Fv1beta%2Fmodels%2Fgemini-3.5-flash-lite%3AgenerateContent%3Fkey%3D")
         val parts = JSONArray()
         if (prompt.isNotEmpty()) parts.put(JSONObject().put("text", prompt))
         if (imgBase64 != null) {
