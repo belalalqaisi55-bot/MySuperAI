@@ -346,7 +346,7 @@ class MainActivity : Activity() {
         val host = decodeUrl("https%3A%2F%2Fapi%2Egroq%2Ecom%2Fopenai%2Fv1%2Fchat%2Fcompletions")
         val msgObj = JSONObject().put("role", "user").put("content", prompt)
         val body = JSONObject()
-            .put("model", "llama-3.3-70b-versatile")
+            .put("model", "llama-3.1-8b-instant")
             .put("messages", JSONArray().put(msgObj))
 
         val conn = (URL(host).openConnection() as HttpURLConnection).apply {
