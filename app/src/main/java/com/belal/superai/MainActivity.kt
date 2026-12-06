@@ -193,6 +193,7 @@ class MainActivity : Activity() {
             }
         }
 
+    }
     private fun makePillBtn(label: String, onClick: () -> Unit): TextView {
         return TextView(this).apply {
             text = label
