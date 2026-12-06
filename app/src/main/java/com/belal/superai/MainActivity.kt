@@ -63,6 +63,13 @@ class MainActivity : Activity() {
     )
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        Thread.setDefaultUncaughtExceptionHandler { _, e ->
+            val msg = android.util.Log.getStackTraceString(e)
+            runOnUiThread {
+                val tv = TextView(this).apply { text = msg; setTextColor(Color.WHITE); setBackgroundColor(Color.RED); setPadding(24,48,24,24); setTextIsSelectable(true) }
+                setContentView(ScrollView(this).apply { addView(tv) })
+            }
+        }
         super.onCreate(savedInstanceState)
         window.statusBarColor = Color.parseColor("#0B0D14")
         window.navigationBarColor = Color.parseColor("#0B0D14")
@@ -77,7 +84,7 @@ class MainActivity : Activity() {
         } catch (_: Exception) {}
 
         buildUI()
-        loadHistory()
+        try { loadHistory() } catch (_: Exception) { prefs.edit().remove("history").apply() }
     }
 
     private fun roundedBg(colorHex: String, radius: Float, strokeHex: String? = null): GradientDrawable {
@@ -419,12 +426,12 @@ class MainActivity : Activity() {
             scrollView.post { scrollView.fullScroll(View.FOCUS_DOWN) }
         }
     }
-    private fun formatMarkdown(raw: String): CharSequence {
+    private fun formatMarkdown(raw: String): CharSequence { try {
         val escaped = Html.escapeHtml(raw)
             .replace(Regex("\\*\\*(.*?)\\*\\*"), "<b><font color='#7AA2F7'>$1</font></b>")
             .replace(Regex("`([^`]+)`"), "<font color='#9ECE6A'><b>$1</b></font>")
             .replace("\n", "<br/>")
-        return Html.fromHtml(escaped, Html.FROM_HTML_MODE_COMPACT)
+        return Html.fromHtml(escaped, Html.FROM_HTML_MODE_COMPACT) } catch (_: Exception) { return raw }
     }
 
     private fun addBubble(text: String, isUser: Boolean) {
@@ -491,7 +498,7 @@ class MainActivity : Activity() {
         prefs.edit().putString("history", arr.toString()).apply()
     }
 
-    private fun loadHistory() {
+    private fun try { loadHistory() } catch (_: Exception) { prefs.edit().remove("history").apply() } {
         val arr = JSONArray(prefs.getString("history", "[]"))
         if (arr.length() == 0) {
             addBubble("أهلاً بك في **MySuperAI Pro** ⚡\nاختر النموذج والشخصية من الأعلى، وأدخل مفتاحك من **⚙️ المفاتيح** لتبدأ!", false)
